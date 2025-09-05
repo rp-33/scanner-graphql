@@ -1,0 +1,7 @@
+# Binaries
+graphql-loadtest
+*.exe
+*.out
+
+# Dependencias de Go
+vendor/
