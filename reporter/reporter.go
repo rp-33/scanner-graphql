@@ -35,6 +35,19 @@ type Stats struct {
 	records   []RequestRecord
 }
 
+// MetricsSummary representa el resumen de métricas que se enviará al LLM
+type MetricsSummary struct {
+	TotalRequests int     `json:"total_requests"`
+	Success       int     `json:"success"`
+	Failures      int     `json:"failures"`
+	RPS           float64 `json:"rps"`
+	P50           int64   `json:"p50_ms"`
+	P90           int64   `json:"p90_ms"`
+	P95           int64   `json:"p95_ms"`
+	P99           int64   `json:"p99_ms"`
+}
+
+
 // New crea una nueva instancia de Stats
 func New() *Stats {
 	return &Stats{
@@ -180,4 +193,39 @@ func average(durations []time.Duration) time.Duration {
 		sum += d
 	}
 	return sum / time.Duration(len(durations))
+}
+
+// ToSummary genera un resumen de métricas desde Stats
+func (s *Stats) ToSummary() MetricsSummary {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	total := s.success + s.failures
+	duration := s.end.Sub(s.start).Seconds()
+	rps := float64(total) / duration
+
+	percentile := func(p float64) int64 {
+		if len(s.latencies) == 0 {
+			return 0
+		}
+		index := int(math.Ceil((p/100)*float64(len(s.latencies)))) - 1
+		if index < 0 {
+			index = 0
+		}
+		if index >= len(s.latencies) {
+			index = len(s.latencies) - 1
+		}
+		return int64(s.latencies[index].Milliseconds())
+	}
+
+	return MetricsSummary{
+		TotalRequests: total,
+		Success:       s.success,
+		Failures:      s.failures,
+		RPS:           rps,
+		P50:           percentile(50),
+		P90:           percentile(90),
+		P95:           percentile(95),
+		P99:           percentile(99),
+	}
 }

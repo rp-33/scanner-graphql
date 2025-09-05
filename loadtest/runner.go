@@ -3,6 +3,7 @@ package loadtest
 import (
 	"fmt"
 	"io/ioutil"
+	"os"
 	"sync"
 	"time"
 
@@ -84,4 +85,20 @@ func RunLoadTest(url, query string, variables map[string]interface{}, concurrenc
 	} else {
 		fmt.Println("✅ Reporte CSV guardado en:", csvFile)
 	}
+
+	// Crear resumen de métricas
+	summary := stats.ToSummary()
+
+	// Tomar API key de DeepSeek desde variable de entorno
+	deepSeekKey := os.Getenv("DEESEEK_API_KEY")
+
+	llmOutput, err := SendMetricsToLLM(deepSeekKey, summary)
+	if err != nil {
+		fmt.Println("❌ Error llamando al LLM:", err)
+	} else {
+		fmt.Println("\n🧠 Explicación generada por LLM:")
+		fmt.Println(llmOutput)
+	}
+
+
 }

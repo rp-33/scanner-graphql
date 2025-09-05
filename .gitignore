@@ -5,3 +5,7 @@ graphql-loadtest
 
 # Dependencias de Go
 vendor/
+
+# Variables de entorno
+.env
+.env.local
