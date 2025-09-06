@@ -92,6 +92,11 @@ func RunLoadTest(url, query string, variables map[string]interface{}, concurrenc
 	// Tomar API key de DeepSeek desde variable de entorno
 	deepSeekKey := os.Getenv("DEESEEK_API_KEY")
 
+	if deepSeekKey == "" {
+		fmt.Println("⚠️  No se encontró la variable DEEPSEEK_API_KEY, se omite la explicación con LLM.")
+		return
+	}
+
 	llmOutput, err := SendMetricsToLLM(deepSeekKey, summary)
 	if err != nil {
 		fmt.Println("❌ Error llamando al LLM:", err)
