@@ -8,18 +8,17 @@ import (
 	"time"
 
 	"scanner/graphql"
+	"scanner/httpclient"
 	"scanner/reporter"
 )
 
-// RunLoadTest ahora recibe token opcional y genera CSV
-func RunLoadTest(url, query string, variables map[string]interface{}, concurrency, duration int, token string) {
+// RunTest ejecuta la prueba según el modo: "graphql" o "http"
+func RunTest(mode, url, method, queryOrBody string, variables map[string]interface{}, headers map[string]string, concurrency, duration int, token string) {
 	var wg sync.WaitGroup
 	requests := make(chan int, concurrency)
 	stats := reporter.New()
-
 	stop := time.After(time.Duration(duration) * time.Second)
 
-	// Generar solicitudes hasta que se cumpla la duración
 	go func() {
 		for {
 			select {
@@ -47,25 +46,36 @@ func RunLoadTest(url, query string, variables map[string]interface{}, concurrenc
 		}
 	}()
 
-	// Ejecutar workers concurrentes
 	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for range requests {
 				start := time.Now()
-				resp, err := graphql.SendGraphQLRequest(url, query, variables, token)
-				latency := time.Since(start)
+				var respBody []byte
+				var status int
+				var err error
 
-				if err != nil {
-					stats.Record(latency, false, 0, 0, 0)
-					continue
+				if mode == "graphql" {
+					resp, e := graphql.SendGraphQLRequest(url, queryOrBody, variables, token)
+					err = e
+					if resp != nil {
+						status = resp.StatusCode
+						respBody, _ = ioutil.ReadAll(resp.Body)
+						resp.Body.Close()
+					}
+				} else { // http
+					resp, e := httpclient.SendHTTPRequest(method, url, headers, []byte(queryOrBody))
+					err = e
+					if resp != nil {
+						status = resp.StatusCode
+						respBody, _ = ioutil.ReadAll(resp.Body)
+						resp.Body.Close()
+					}
 				}
 
-				body, _ := ioutil.ReadAll(resp.Body)
-				_ = resp.Body.Close()
-
-				stats.Record(latency, resp.StatusCode == 200, resp.StatusCode, int64(len(body)), int64(len(query)))
+				latency := time.Since(start)
+				stats.Record(latency, err == nil && status == 200, status, int64(len(respBody)), int64(len(queryOrBody)))
 			}
 		}()
 	}
@@ -73,37 +83,29 @@ func RunLoadTest(url, query string, variables map[string]interface{}, concurrenc
 	wg.Wait()
 	close(quit)
 
-	// Finalizar métricas
 	stats.Stop()
 	stats.Summary()
 
 	// Guardar CSV
 	csvFile := fmt.Sprintf("reporte_%d.csv", time.Now().Unix())
-	err := stats.SaveCSV(csvFile)
-	if err != nil {
+	if err := stats.SaveCSV(csvFile); err != nil {
 		fmt.Println("❌ Error guardando CSV:", err)
 	} else {
 		fmt.Println("✅ Reporte CSV guardado en:", csvFile)
 	}
 
-	// Crear resumen de métricas
-	summary := stats.ToSummary()
-
-	// Tomar API key de DeepSeek desde variable de entorno
+	// LLM
 	deepSeekKey := os.Getenv("DEESEEK_API_KEY")
-
-	if deepSeekKey == "" {
-		fmt.Println("⚠️  No se encontró la variable DEEPSEEK_API_KEY, se omite la explicación con LLM.")
-		return
-	}
-
-	llmOutput, err := SendMetricsToLLM(deepSeekKey, summary)
-	if err != nil {
-		fmt.Println("❌ Error llamando al LLM:", err)
+	if deepSeekKey != "" {
+		summary := stats.ToSummary()
+		llmOutput, err := SendMetricsToLLM(deepSeekKey, summary)
+		if err != nil {
+			fmt.Println("❌ Error llamando al LLM:", err)
+		} else {
+			fmt.Println("\n🧠 Explicación generada por LLM:")
+			fmt.Println(llmOutput)
+		}
 	} else {
-		fmt.Println("\n🧠 Explicación generada por LLM:")
-		fmt.Println(llmOutput)
+		fmt.Println("⚠️  No se encontró DEESEEK_API_KEY, se omite explicación con LLM.")
 	}
-
-
 }
