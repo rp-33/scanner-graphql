@@ -1,4 +1,4 @@
-# scanner-graphql
+# scanner-graphql-HTTP
 
 Herramienta de pruebas de estrés para **GraphQL** y **HTTP**,
 Permite enviar múltiples requests concurrentes, medir latencias, RPS, códigos HTTP, y generar reportes en CSV. También puede enviar métricas a un LLM (DeepSeek) para generar explicaciones automáticas.
